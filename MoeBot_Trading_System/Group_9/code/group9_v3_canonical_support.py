@@ -133,6 +133,11 @@ def stage7(c,cp,year):
     req(dict(cover+range_cover)=={k:v for k,v in u["definition_coverage"].items() if v},"ST7_UNION_COVERAGE")
     log("ST7_SCHOOL_CORE_COMPLETE",year,n,dict(cover))
     return dict(cover),dict(range_cover)
+def verify_stage5_archive(r,cp,year):
+    req(year in (2023,2024),"ST5_YEAR")
+    field="annual_2023_manifest_hash" if year==2023 else "annual_2024_oos_manifest_hash"
+    req(r["status"]=="PASS" and r["year"]==year and r["lossless_roundtrip_verified"] is True
+        and r["annual_manifest_hash"]==cp[field] and r["raw_sha256"]==r["roundtrip_sha256"],"ST5_LINEAGE")
 def stage5(c,cp,year):
     if year==2023:
         rep=W/"group8_v3_stage5_2023_archive_report.json"
@@ -143,12 +148,9 @@ def stage5(c,cp,year):
         raw=A/"stage5_2024_verified_cache.sqlite"
         arc=W/"group8_v3_oos_2024/stage5_2024.sqlite.zst"
     r=load_hashed(rep);h=r["raw_sha256"]
-    req(r["status"]=="PASS" and r["lossless_roundtrip_verified"] and r["annual_manifest_hash"]==cp["annual_2023_manifest_hash" if year==2023 else "annual_2024_oos_manifest_hash"],"ST5_LINEAGE")
+    verify_stage5_archive(r,cp,year)
     final=f"s5_{year}_complete"
     if done(c,final,h):
-        if year==2024 and raw.exists():
-            req(sha256_file(raw)==h,"COMMITTED_STAGE5_CACHE_DRIFT")
-            raw.unlink()
         return
     if not raw.exists():
         req(year==2024,"VERIFIED_2023_READ_ONLY_CACHE_NOT_FOUND")
@@ -168,7 +170,6 @@ def stage5(c,cp,year):
     for tf in tfs:extract(c,raw,year,f"s5_{year}_{tf}",h,ST5S,ST5H,tf=tf)
     c.execute("INSERT INTO annual_boundary VALUES(?,?)",(year,int(censor)))
     mark(c,final,h,0);c.commit()
-    if year==2024:raw.unlink()
     log("ST5_COMPLETE",year,tfs)
 def verify_roots(c):
     r=load_hashed(I/"report.json")
