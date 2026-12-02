@@ -11,7 +11,8 @@ from group9_real_root_inventory import (
     stream_decompress_verified)
 from group9_real_setup_benchmark import init_index
 W=Path("C:/MoeBotWork")
-A=W/"group9_active"/"canonical_support_v3_20261202"
+# Overflow scratch on D preserves the frozen 120 GiB C: safety floor.
+A=Path("D:/MoeBotData/group9_scratch/canonical_support_v3_20261202")
 V=Path("D:/MoeBotVault/Group_9/canonical_support_v3_20261202")
 Z=Path("C:/MoeBotActive/tools/zstd/zstd-v1.5.7-win64/zstd.exe")
 I=Path("D:/MoeBotVault/Group_9/canonical_inventory_20261128")
@@ -29,8 +30,8 @@ def req(v,msg):
 def log(*x):print(*x,flush=True)
 def ro(p):return Path(p).resolve().as_uri()+"?mode=ro&immutable=1"
 def disk(required=0):
-    req(shutil.disk_usage("C:/").free>=required+20*1024**3,"C_DISK_FLOOR")
-    req(shutil.disk_usage("D:/").free>=20*1024**3,"D_DISK_FLOOR")
+    req(shutil.disk_usage("C:/").free>=120*1024**3,"C_DISK_FLOOR")
+    req(shutil.disk_usage("D:/").free>=required+20*1024**3,"D_DISK_FLOOR")
 @contextmanager
 def attached(c,p,alias="src"):
     c.execute("ATTACH DATABASE ? AS "+alias,(ro(p),))
@@ -114,8 +115,13 @@ def stage7(c,cp,year):
         req(s["spec"]["family"]=="school_core" and set(cov)<=set(ST7),"UNEXPECTED_SCHOOL_DEF")
         cover.update(cov);n+=1
         key=f"s7_{year}_{s['ordinal']:04d}";h=s["raw_sha256"]
-        if done(c,key,h):continue
-        arc=root/s["archive_path"];raw=A/(key+".sqlite")
+        raw=A/(key+".sqlite")
+        if done(c,key,h):
+            if raw.exists():
+                req(sha256_file(raw)==h,"COMMITTED_RAW_CACHE_DRIFT")
+                raw.unlink()
+            continue
+        arc=root/s["archive_path"]
         disk(int(m["file_size_bytes"]))
         req(arc.stat().st_size==s["compressed_size_bytes"] and sha256_file(arc)==s["compressed_sha256"],"ST7_ARCHIVE_DRIFT:"+key)
         if not raw.exists() or raw.stat().st_size!=m["file_size_bytes"] or sha256_file(raw)!=h:
@@ -139,7 +145,11 @@ def stage5(c,cp,year):
     r=load_hashed(rep);h=r["raw_sha256"]
     req(r["status"]=="PASS" and r["lossless_roundtrip_verified"] and r["annual_manifest_hash"]==cp["annual_2023_manifest_hash" if year==2023 else "annual_2024_oos_manifest_hash"],"ST5_LINEAGE")
     final=f"s5_{year}_complete"
-    if done(c,final,h):return
+    if done(c,final,h):
+        if year==2024 and raw.exists():
+            req(sha256_file(raw)==h,"COMMITTED_STAGE5_CACHE_DRIFT")
+            raw.unlink()
+        return
     if not raw.exists():
         req(year==2024,"VERIFIED_2023_READ_ONLY_CACHE_NOT_FOUND")
         disk(r["raw_size_bytes"])
@@ -189,6 +199,8 @@ def main():
     req(Z.is_file(),"ZSTD_NOT_FOUND")
     if a.check_only:log("STAGE13_PREFLIGHT_PASS");return
     A.mkdir(parents=True,exist_ok=True);disk()
+    temp=A/"sqlite_temp";temp.mkdir(exist_ok=True)
+    os.environ["TEMP"]=os.environ["TMP"]=os.environ["SQLITE_TMPDIR"]=str(temp)
     path=A/"support.sqlite"
     with closing(sqlite3.connect(A/"worker_lock.sqlite",timeout=0)) as lock:
         lock.execute("BEGIN EXCLUSIVE")
