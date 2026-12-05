@@ -2,7 +2,7 @@
 """Local deterministic Group9 observer and one-time post-intake audit.
 Never authorizes annual execution, launches a successor, or restarts a failed worker.
 """
-import argparse,datetime,json,os,shutil,sqlite3,subprocess,sys
+import argparse,datetime,json,os,shutil,sqlite3,subprocess,sys,time
 from pathlib import Path
 from group9_real_root_inventory import load_hashed,stable,atomic_json,sha256_file
 
@@ -35,8 +35,9 @@ def run():
     lock.execute("BEGIN EXCLUSIVE")
     try:
         status_path=R/"status.json"
-        previous=load_hashed(status_path).get("verified_files",[]) if status_path.exists() else []
-        ps=r"""$ErrorActionPreference='Stop'; $t=Get-ScheduledTask -TaskName 'MoeBot-Group9-CanonicalSupportV3'; $i=Get-ScheduledTaskInfo -TaskName $t.TaskName; $p=@(Get-CimInstance Win32_Process -Filter "Name='python.exe'" | Where-Object {$_.CommandLine -match 'group9_v3_canonical_support.py|group9_v3_wyckoff_exact_boundary_pilot.py|group9_v3_supplemental_2024_sources.py'} | Select-Object ProcessId,CommandLine); @{task_state=[string]$t.State;task_result=$i.LastTaskResult;workers=$p}|ConvertTo-Json -Compress -Depth 4"""
+        prior=load_hashed(status_path) if status_path.exists() else {}
+        previous=prior.get("verified_files",[])
+        ps=r"""$ErrorActionPreference='Stop'; $t=Get-ScheduledTask -TaskName 'MoeBot-Group9-CanonicalSupportV3'; $i=Get-ScheduledTaskInfo -TaskName $t.TaskName; $p=@(Get-CimInstance Win32_Process -Filter "Name='python.exe'" | Where-Object {$_.CommandLine -match 'group9_v3_canonical_support.py|group9_v3_wyckoff_exact_boundary_pilot.py|group9_v3_supplemental_2024_sources.py|group9_v3_supplemental_boundary_catalog.py'} | Select-Object ProcessId,CommandLine,ReadTransferCount,WriteTransferCount); $bt=Get-ScheduledTask -TaskName 'MoeBot-Group9-SupplementalBoundaryCatalogV3' -ErrorAction SilentlyContinue; $bi=if($bt){Get-ScheduledTaskInfo -TaskName $bt.TaskName}; @{catalog_task_state=[string]$bt.State;catalog_task_result=$bi.LastTaskResult;task_state=[string]$t.State;task_result=$i.LastTaskResult;workers=$p}|ConvertTo-Json -Compress -Depth 4"""
         state=json.loads(subprocess.check_output(["powershell.exe","-NoProfile","-NonInteractive","-Command",ps],text=True))
         log=readlog(W/"group9_canonical_support_20261202.log")
         school=set(line.split()[1] for line in log.splitlines() if line.startswith("CHECKPOINT_PASS s7_"))
@@ -89,6 +90,45 @@ def run():
         else:
             checks["support"]={"state":"BLOCKED_NO_COMPLETED_RECEIPT","task_result":state["task_result"],"log_tail":log.splitlines()[-10:]}
             blockers.append("canonical_support")
+        catalog=V/"supplemental_boundary_catalog_20261205"
+        catalog_log=W/"group9_supplemental_boundary_catalog_20261205.log"
+        expected={(2023,"H1"):12503,(2023,"H4"):2747,(2023,"M15"):50221,(2024,"H1"):12467,(2024,"H4"):2705,(2024,"M15"):50114}
+        counts={}
+        lines=readlog(catalog_log).splitlines()
+        phase="NOT_STARTED"
+        for line in lines:
+            if line.startswith("HASH_START "):phase="VERIFYING_INPUT"
+            elif line.startswith("HASH_PASS "):phase="INPUT_VERIFIED"
+            elif line.startswith(("CONTEXT_CHECKPOINT ","SCOPE_COMPLETE ")):
+                fields=line.split();k=(int(fields[1]),fields[2]);n=int(fields[3])
+                req(k in expected and 0<=n<=expected[k],"CATALOG_PROGRESS_SCOPE")
+                counts[k]=max(counts.get(k,0),n);phase="PROCESSING_CONTEXTS"
+            elif line.startswith("CATALOG_COMPLETE "):phase="RESULT_WRITTEN"
+        total=sum(counts.values())
+        old=prior.get("checks",{}).get("boundary_catalog",{})
+        progress={"state":"NOT_STARTED","phase":phase,"contexts_confirmed":total,"contexts_total":sum(expected.values()),"scopes":[{"year":k[0],"timeframe":k[1],"complete":counts.get(k,0),"total":n} for k,n in expected.items()],"pilot_parity_pass_logged":"PILOT_12_CONTEXT_EXACT_PARITY=PASS" in lines,"task_state":state.get("catalog_task_state"),"task_result":state.get("catalog_task_result"),"log_tail":lines[-5:]}
+        active_catalog=[w for w in workers if "group9_v3_supplemental_boundary_catalog.py" in w["CommandLine"]]
+        if (catalog/"receipt.json").exists() and not active_catalog:
+            rec=load_hashed(catalog/"receipt.json");cr=load_hashed(catalog/"report.json")
+            req(rec["status"]=="PASS" and rec["report_hash_ref"]==cr["report_hash"] and cr["status"]=="PASS_FULL_SCOPE_COMPACT_CANDIDATE_BOUNDARY_CATALOG_ONLY" and cr["context_count"]==sum(expected.values()) and cr["pilot_exact_parity"] is True,"CATALOG_RECEIPT_LINEAGE")
+            req(cr["support_report_hash"]==checks["support"]["report_hash"] and cr["pilot_report_hash"]==checks["supplemental_pilot"]["report_hash"],"CATALOG_PARENT_DRIFT")
+            verified.append(verify_cached(catalog/"catalog.sqlite",rec["catalog_sha256"],previous))
+            progress.update(state="VERIFIED_FULL_SCOPE_CANDIDATE",contexts_confirmed=cr["context_count"],report_hash=cr["report_hash"],receipt_hash=rec["report_hash"])
+        elif active_catalog:
+            progress["state"]="RUNNING";progress["workers"]=active_catalog
+            age=max(0,int(time.time()-catalog_log.stat().st_mtime)) if catalog_log.exists() else None
+            progress["seconds_since_log_update"]=age
+            if prior.get("observed_at") and "contexts_confirmed" in old:
+                elapsed=(datetime.datetime.now(datetime.timezone.utc)-datetime.datetime.fromisoformat(prior["observed_at"])).total_seconds()
+                if elapsed>0:progress["contexts_per_minute_since_last_sample"]=round(max(0,total-old.get("contexts_confirmed",total))*60/elapsed,2)
+            old_workers={w["ProcessId"]:w for w in old.get("workers",[])}
+            deltas=[int(w["ReadTransferCount"])+int(w["WriteTransferCount"])-int(old_workers[w["ProcessId"]]["ReadTransferCount"])-int(old_workers[w["ProcessId"]]["WriteTransferCount"]) for w in active_catalog if w["ProcessId"] in old_workers]
+            progress["io_bytes_since_previous_sample"]=sum(deltas) if deltas else None
+            if age is not None and age>1800:
+                progress["warning"]="NO_RECENT_CHECKPOINT_IO_STILL_ACTIVE" if any(x>0 for x in deltas) else "NO_RECENT_CHECKPOINT_REVIEW_REQUIRED"
+        elif catalog_log.exists():
+            progress["state"]="BLOCKED_NO_RUNNING_WORKER_OR_RECEIPT";blockers.append("boundary_catalog")
+        checks["boundary_catalog"]=progress
         c=shutil.disk_usage("C:/").free;d=shutil.disk_usage("D:/").free
         if c<120*1024**3:blockers.append("C_FREE_BELOW_FROZEN_FLOOR")
         if d<20*1024**3:blockers.append("D_FREE_BELOW_WORKING_FLOOR")
