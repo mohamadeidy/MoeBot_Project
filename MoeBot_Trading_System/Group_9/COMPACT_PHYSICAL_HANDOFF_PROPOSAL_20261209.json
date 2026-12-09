@@ -1,0 +1,41 @@
+{
+  "annual_execution_authorized": false,
+  "existing_handoff_contract_sha256": "7fc5ba35602cdfcf879b707e6b7a3198f00697be680d11854523aa2ff6f4d326",
+  "frozen_registry_hash": "c9dad6529c01b9a0d789312c7e1704356b642124e9da8d4afdd426e090a99c1c",
+  "frozen_schema_sha256": "7396300608a75288f59407cb35d491b75c06d560a080019a4686d1865eb8a882",
+  "group8_modified": false,
+  "group9_closed": false,
+  "measured_evidence": {
+    "asof_parity_rows": 51049,
+    "complete_root_parity_rows": 53923,
+    "full_materialization_raw_estimate": 1611639049532,
+    "index_bytes": 82178048,
+    "largest_root_candidate_rows": 3999486,
+    "largest_root_paged_rows": 4096,
+    "potential_premium_rows": 1401765005
+  },
+  "physical_representation": {
+    "consumer": "Group10 must support logical paged access; no implicit dependence on fully expanded optional table",
+    "fingerprint": "require deterministic full logical equivalence/fingerprint or formally accepted compositional equivalent before release",
+    "identity": "exact same evidence_id and evidence_hash as tested materialized fixture",
+    "index": "verified immutable range/bar axes and root-specific MTF intervals",
+    "logical_columns": "unchanged",
+    "logical_table": "setup_component_evidence",
+    "lossless": "no sampling or truncation in production reader",
+    "reader": "deterministic keyset paging, optional causal as-of cutoff, verified input lineage"
+  },
+  "reader_report_hash": "c92a1d25c106520b0d44236a963df3fc1f37ce70892cec9d41bfd6a07bdd4786",
+  "report_hash": "548192e07884ff8b9ffc81749b61c7b796d0ea236594862a038f258c7e674862",
+  "scope": "Physical representation of optional premium evidence only; candidate MTF admission is a separate gate",
+  "separate_release_gates": [
+    "formal physical handoff approval",
+    "authoritative supplemental MTF and invalidation evidence including exact Wyckoff identities and lifecycle coverage",
+    "terminal state resolver and deterministic ID/hash convention verification",
+    "complete production sizing and verified resource plan",
+    "explicit annual execution approval and preflight"
+  ],
+  "sizing_report_hash": "48e2409115639b8e416505cc1e457398c9924643f090deff1c64910e6cff38dd",
+  "source_group": 9,
+  "status": "PROPOSED_NOT_AUTHORIZED",
+  "target_group": 10
+}
