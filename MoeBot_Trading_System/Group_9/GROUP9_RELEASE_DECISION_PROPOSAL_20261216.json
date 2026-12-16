@@ -1,0 +1,36 @@
+{
+  "annual_execution_authorized": false,
+  "dow_context_latest_indeterminate_count": 51823,
+  "exact_structural_pair_candidates": 152574,
+  "group8_modified": false,
+  "group9_closed": false,
+  "live_execution_authorized": false,
+  "mtf_only_pair_candidates": 16993,
+  "parent_report_hashes": {
+    "compact_handoff_certificate_20261214": "10fe1b3f4ef145694ea2bf9fe8ebb57fbac67f2919dae9bceb056a4ff4eb8bf1",
+    "dow_context_audit_20261215": "085ab3510a50e95438861d8e9f6dfecd46a2c050ef9da9b0fa478929ba668a7e",
+    "resolution_ledger_20261214": "307c81d379faccbf4ec8bb53aa3e412b140b766af8170c6a7a4807c63b8b5b0f",
+    "wyckoff_full_boundary_audit_20261215": "ac9e46b56f8fab9aba11eb187beacb868f5040b13591c6b35bb5c1811273f2c9",
+    "wyckoff_identity_bridge_20261215": "8e5c56ebe5f03421a712b3d8dce22552ea3b467fc9bdfb2f07a69d4233431674"
+  },
+  "proposed_decisions": [
+    "Authorize separate read-only supplemental derivation with explicit new release lineage; never modify or relabel frozen Group8 outputs",
+    "Implement first strict later close-through of exact locked boundary per WYC2B.1 and WYC2S.1; ties at READY fail; preserve both timing interpretations for audit",
+    "Preserve every canonical root; expired-at-origin and conflicting Dow-context histories require explicit adjudication, not automatic MISSING or FAILED. No root universe change without approval.",
+    "Admit cross-timeframe links only after explicit supplemental relation release with frozen MTF rules, role/direction checks and immutable IDs; no mere time proximity",
+    "Allow compact lossless logical evidence with deterministic paging, verified source IDs and causal cutoff; final full logical fingerprint or approved compositional equivalent required"
+  ],
+  "report_hash": "5e9685bf3dc83ea93a993e29daa108b30551cc165a84d946a880b1887bd3f621",
+  "root_count": 621129,
+  "scope": "Group9 supplemental source admission and physical representation, preserve frozen Groups1-8 and all root IDs",
+  "selected_pair_candidates_before_full_admission": 175416,
+  "status": "PROPOSED_NOT_AUTHORIZED",
+  "unresolved": [
+    "Active-range and Dow overlap discrepancy must be resolved before final state publication",
+    "Full mandatory linked invalidation coverage and exact explicit MTF relation identity coverage require completed supplemental release",
+    "Production resolver/sizing/preflight and full annual execution separately gated"
+  ],
+  "wyckoff_completion_candidates": 5849,
+  "wyckoff_expired_context_roots": 308827,
+  "wyckoff_strict_precompletion_invalidations": 1163
+}
